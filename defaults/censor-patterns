@@ -24,9 +24,6 @@
 # Google API keys
 /aiza[0-9a-z_-]{35}/
 
-# Credentials inside URLs: a scheme, then user:password@ before the host
-/://[^/[:space:]:@]+:[^/[:space:]@]+@/
-
 # Secrets assigned as quoted literals (password = "...")
 /(password|passwd|secret|api[_-]?key|access[_-]?token)[[:space:]]*[:=][[:space:]]*["'][^"']{6,}["']/
 

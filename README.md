@@ -125,6 +125,6 @@ api_key=*
     regex blocks the commit.
 
 [`defaults/censor-patterns`](defaults/censor-patterns) seeds new configs: private keys,
-AWS/GitHub/Slack/OpenAI/Anthropic/Google keys, credentials in URLs, quoted
+AWS/GitHub/Slack/OpenAI/Anthropic/Google keys, quoted
 `password = "..."` assignments and Claude co-author trailers. Same syntax as `[censor]`,
 no `[section]` lines.
