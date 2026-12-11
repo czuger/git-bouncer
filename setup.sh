@@ -1,8 +1,9 @@
 #!/bin/sh
 # git-bouncer setup: install the hooks for every repository (global
 # core.hooksPath) and write a global config, prefilled with committers found
-# in existing repositories and with the default censor patterns. Then offer to
-# remove the global user.name / user.email.
+# in existing repositories and with the default censor patterns, and set
+# folder identities (every repository below a folder commits as one
+# identity). Then offer to remove the global user.name / user.email.
 #
 # Usage: see usage() below, or run "setup.sh --help".
 
@@ -14,6 +15,7 @@ here=$(cd "$(dirname "$0")" && pwd -P) || exit 1
 install_dir="${XDG_CONFIG_HOME:-${HOME:-}/.config}/git-bouncer"
 hooks_dir="$install_dir/hooks"
 config="$install_dir/config"
+folders_dir="$install_dir/folders"
 tab=$(printf '\t')
 nl='
 '
@@ -40,14 +42,17 @@ Usage: setup.sh [--scan DIR]... [--patterns FILE]
        setup.sh --uninstall
 
 Installs the git-bouncer hooks for every repository (git config --global
-core.hooksPath) and writes the global config:
+core.hooksPath), writes the global config:
   $config
+and sets folder identities: every repository below a folder commits as
+one identity, through includeIf entries in the global git config.
 
   --scan DIR       look for git repositories under DIR and offer their
                    committers for [authors] (can be repeated)
   --patterns FILE  [censor] patterns to start with
                    (default: $here/defaults/censor-patterns)
-  --uninstall      unset the global core.hooksPath (files are kept)
+  --uninstall      unset the global core.hooksPath and remove the folder
+                   identities from the global git config (files are kept)
 EOF
 }
 
@@ -123,25 +128,44 @@ uninstall_hooks() {
     else
         say "the global core.hooksPath does not point at git-bouncer; nothing to do."
     fi
+    if [ -n "$(list_folder_rules)" ]; then
+        remove_folder_rules
+        say "removed the folder identities from the global git config."
+    fi
     say "the files are still in $install_dir"
 }
 
 # --- authors ---------------------------------------------------------------
 
-# Print "name<TAB>email<TAB>commits" for everyone who authored or committed
-# in the git repositories under $scan_dirs, most commits first.
-scan_committers() {
+# Walk the git repositories under $scan_dirs once and store one line per
+# commit in $commits: "repo<TAB>author name<TAB>author email<TAB>committer
+# name<TAB>committer email", where repo is the repository's absolute path.
+# Also store the absolute scan directories in $scan_roots, one per line.
+scan_repos() {
+    new_tmp commits
+    new_tmp scan_roots
     new_tmp repos
     printf '%s' "$scan_dirs" | while IFS= read -r dir; do
         [ -n "$dir" ] || continue
         [ -d "$dir" ] || { say "not a directory, skipped: $dir"; continue; }
+        dir=$(cd "$dir" && pwd -P) || continue
+        printf '%s\n' "$dir" >>"$scan_roots"
         find "$dir" -name .git -prune -print 2>/dev/null
     done >"$repos"
+    [ -s "$scan_roots" ] || return 0
     say "found $(wc -l <"$repos" | tr -d ' ') git repositories"
 
     while IFS= read -r dotgit; do
-        git -C "$(dirname "$dotgit")" log --all --format='%an%x09%ae%x09%cn%x09%ce' 2>/dev/null
-    done <"$repos" | awk -F "$tab" '
+        repo=$(dirname "$dotgit")
+        git -C "$repo" log --all --format='%an%x09%ae%x09%cn%x09%ce' 2>/dev/null |
+            sed "s|^|$(printf '%s' "$repo" | sed 's/[\\|&]/\\&/g')$tab|"
+    done <"$repos" >"$commits"
+}
+
+# Print "name<TAB>email<TAB>commits" for everyone who authored or committed
+# in the scanned repositories, most commits first.
+scan_committers() {
+    cut -f2- "$commits" | awk -F "$tab" '
         # Group by email (case-insensitive) and keep the most used spelling
         # of the email and of the name.
         function add(name, email,    key) {
@@ -196,7 +220,7 @@ parse_selection() {
 choose_authors() {
     authors=
     new_tmp candidates
-    [ -n "$scan_dirs" ] && scan_committers >"$candidates"
+    scan_committers >"$candidates"
 
     gname=$(git config --global user.name 2>/dev/null)
     gemail=$(git config --global user.email 2>/dev/null)
@@ -250,6 +274,210 @@ write_config() {
     say "config written to $config (edit it at any time)"
 }
 
+# --- folder identities -----------------------------------------------------
+
+# A folder identity is a small git config file in $folders_dir holding
+# user.name / user.email, included by git for every repository below the
+# folder through an includeIf "gitdir:<folder>/" entry in the global config.
+
+# Print "key<TAB>file" for each global includeIf entry pointing into $folders_dir.
+list_folder_rules() {
+    git config --global --name-only --get-regexp '^includeif\..*\.path$' 2>/dev/null |
+        while IFS= read -r key; do
+            git config --global --get-all "$key" 2>/dev/null | while IFS= read -r file; do
+                case $file in
+                    "$folders_dir/"*) printf '%s\t%s\n' "$key" "$file" ;;
+                esac
+            done
+        done
+}
+
+# Show a path with $HOME written as ~.
+tilde() {
+    case $1 in
+        "${HOME:-/nonexistent}"/*) printf '~%s' "${1#"$HOME"}" ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+# Print the folder rules as "  ~/folder -> Name <email>".
+show_folder_rules() {
+    list_folder_rules | while IFS=$tab read -r key file; do
+        folder=${key#*.gitdir:}
+        folder=${folder%.path}
+        folder=${folder%/}
+        printf '  %s -> %s <%s>\n' "$(tilde "$folder")" \
+            "$(git config --file "$file" user.name 2>/dev/null)" \
+            "$(git config --file "$file" user.email 2>/dev/null)"
+    done
+}
+
+# Remove the global includeIf entries pointing into $folders_dir. With
+# "delete", also delete their files.
+remove_folder_rules() {
+    list_folder_rules | while IFS=$tab read -r key file; do
+        git config --global --fixed-value --unset-all "$key" "$file" ||
+            say "could not remove the global $key"
+        [ "${1:-}" = delete ] && rm -f "$file"
+    done
+}
+
+# Print "name<TAB>email" for each valid [authors] entry of the config.
+config_authors() {
+    [ -f "$config" ] || return 0
+    awk '
+        { sub(/\r$/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
+        $0 == "" || /^#/ { next }
+        /^\[.*\]$/ { cur = tolower(substr($0, 2, length($0) - 2)); next }
+        cur == "authors" && match($0, /<[^<>]*@[^<>]*>$/) && RSTART > 1 {
+            name = substr($0, 1, RSTART - 1)
+            sub(/[ \t]+$/, "", name)
+            if (name != "") print name "\t" substr($0, RSTART + 1, RLENGTH - 2)
+        }
+    ' "$config"
+}
+
+# Print "folder<TAB>suggested author number<TAB>its commits<TAB>all commits"
+# for the folders worth an identity: each subfolder of a scan directory that
+# holds repositories without being one, or the scan directory itself when it
+# has no such subfolder. The suggestion is the listed author (by email) with
+# the most authored commits there, 0 if none.
+folder_candidates() {
+    awk -F "$tab" -v roots="$scan_roots" -v ids="$1" '
+        BEGIN {
+            while ((getline line < roots) > 0) root[++nr] = line
+            while ((getline line < ids) > 0) {
+                split(line, f, "\t")
+                id[tolower(f[2])] = ++ni
+            }
+        }
+        function count(folder) {
+            total[folder]++
+            if (email in id) n[folder, id[email]]++
+        }
+        {
+            repo = $1
+            email = tolower($3)
+            isrepo[repo]
+            for (r = 1; r <= nr; r++) {
+                if (index(repo "/", root[r] "/") != 1) continue
+                count(root[r])
+                if (repo == root[r]) continue
+                rest = substr(repo, length(root[r]) + 2)
+                sub(/\/.*/, "", rest)
+                sub_dir = root[r] "/" rest
+                if (sub_dir != repo) { count(sub_dir); sub_of[sub_dir] = r }
+            }
+        }
+        END {
+            for (s in sub_of) if (!(s in isrepo)) has_sub[sub_of[s]]
+            for (r = 1; r <= nr; r++)
+                if (!(r in has_sub) && !(root[r] in isrepo) && (root[r] in total)) show[root[r]]
+            for (s in sub_of) if (!(s in isrepo)) show[s]
+            for (folder in show) {
+                best = 0
+                for (i = 1; i <= ni; i++)
+                    if (n[folder, i] > n[folder, best]) best = i
+                print folder "\t" best "\t" (best ? n[folder, best] : 0) "\t" total[folder]
+            }
+        }
+    ' "$commits" | sort
+}
+
+# Ask for an identity number between 1 and $1 (or s to skip). $2 is the
+# default for an empty reply (0 = none). Sets $answer to the number or "s".
+ask_identity() {
+    if [ "$2" -gt 0 ]; then prompt="Identity [Enter = $2 | 1-$1 | s = skip]: "
+    else prompt="Identity [1-$1 | s = skip]: "; fi
+    while :; do
+        ask "$prompt" || die "aborted"
+        [ -z "$answer" ] && [ "$2" -gt 0 ] && answer=$2
+        case $answer in
+            s|S) answer=s; return 0 ;;
+            ''|*[!0-9]*) ;;
+            *) [ "$answer" -ge 1 ] && [ "$answer" -le "$1" ] && return 0 ;;
+        esac
+        printf 'Please enter a number between 1 and %d, or s.\n' "$1" >/dev/tty
+    done
+}
+
+# Offer one identity per folder, suggested from the scanned repositories,
+# and write the chosen ones as folder identities.
+choose_folders() {
+    new_tmp ids
+    config_authors >"$ids"
+    count=$(wc -l <"$ids" | tr -d ' ')
+    if [ "$count" -eq 0 ]; then
+        say "no [authors] in the config; no folder identities set."
+        return 0
+    fi
+
+    if [ -n "$(list_folder_rules)" ]; then
+        printf '\nFolder identities already set:\n' >/dev/tty
+        show_folder_rules >/dev/tty
+        confirm "Replace them? [y/N] " n || { say "kept the folder identities."; return 0; }
+    fi
+
+    printf '\nFolder identities: every repository below a folder commits as its identity,\n' >/dev/tty
+    printf 'without asking. Identities:\n' >/dev/tty
+    awk -F "$tab" '{ printf "  %d) %s <%s>\n", NR, $1, $2 }' "$ids" >/dev/tty
+
+    new_tmp rules
+    new_tmp candidates
+    folder_candidates "$ids" >"$candidates"
+    while IFS=$tab read -r folder best mine all <&3; do
+        if [ "$best" -gt 0 ]; then
+            printf '%s: %s (%d of %d commits)\n' "$(tilde "$folder")" \
+                "$(sed -n "${best}p" "$ids" | awk -F "$tab" '{ print $1 " <" $2 ">" }')" \
+                "$mine" "$all" >/dev/tty
+        else
+            printf '%s: no listed identity has commits here\n' "$(tilde "$folder")" >/dev/tty
+        fi
+        ask_identity "$count" "$best"
+        [ "$answer" = s ] || printf '%s\t%s\n' "$folder" "$answer" >>"$rules"
+    done 3<"$candidates"
+
+    while :; do
+        ask "Another folder (empty to finish): " || die "aborted"
+        [ -n "$answer" ] || break
+        case $answer in
+            '~'|'~/'*) answer=${HOME:-}${answer#'~'} ;;
+        esac
+        folder=$(cd "$answer" 2>/dev/null && pwd -P) || {
+            printf 'Not a directory: %s\n' "$answer" >/dev/tty
+            continue
+        }
+        ask_identity "$count" 0
+        [ "$answer" = s ] || printf '%s\t%s\n' "$folder" "$answer" >>"$rules"
+    done
+
+    remove_folder_rules delete
+    [ -s "$rules" ] || { say "no folder identities set."; return 0; }
+    mkdir -p "$folders_dir" || die "cannot create $folders_dir"
+
+    # Last choice per folder wins; parents first, so that a subfolder's
+    # identity, included later by git, overrides its parent's.
+    awk -F "$tab" '{ id[$1] = $2 } END { for (f in id) print f "\t" id[f] }' "$rules" |
+        sort | while IFS=$tab read -r folder n; do
+            line=$(sed -n "${n}p" "$ids")
+            name=${line%%"$tab"*}
+            email=${line#*"$tab"}
+            base=$(printf '%s' "${folder##*/}" | tr -c 'A-Za-z0-9._-' '_')
+            file="$folders_dir/${base:-root}.gitconfig"
+            i=1
+            while [ -e "$file" ]; do
+                i=$((i + 1))
+                file="$folders_dir/${base:-root}-$i.gitconfig"
+            done
+            git config --file "$file" user.name "$name" &&
+                git config --file "$file" user.email "$email" &&
+                git config --global --add "includeIf.gitdir:$folder/.path" "$file" ||
+                die "could not write the folder identity for $folder"
+        done
+    say "folder identities set:"
+    show_folder_rules >&2
+}
+
 # --- global identity -------------------------------------------------------
 
 # The author check asks for an identity in each repository, so a global
@@ -298,19 +526,22 @@ has_tty || die "setup.sh asks questions and must be run from a terminal."
 
 install_hooks
 
+if [ -z "$scan_dirs" ]; then
+    ask "Directory to scan for committers and folders (empty to skip): " || die "aborted"
+    case $answer in
+        '~'|'~/'*) answer=${HOME:-}${answer#'~'} ;;
+    esac
+    [ -n "$answer" ] && scan_dirs="$answer$nl"
+fi
+scan_repos
+
 if [ -f "$config" ] && ! confirm "Overwrite the existing config $config? [y/N] " n; then
     say "kept the existing config."
 else
-    if [ -z "$scan_dirs" ]; then
-        ask "Directory to scan for committers (empty to skip): " || die "aborted"
-        case $answer in
-            '~'|'~/'*) answer=${HOME:-}${answer#'~'} ;;
-        esac
-        [ -n "$answer" ] && scan_dirs="$answer$nl"
-    fi
-
     choose_authors
     write_config
 fi
+
+choose_folders
 
 check_global_identity

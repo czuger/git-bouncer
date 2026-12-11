@@ -14,6 +14,9 @@ hook=${1:-}
 [ $# -gt 0 ] && shift
 
 config="${XDG_CONFIG_HOME:-${HOME:-}/.config}/git-bouncer/config"
+# Folder identities written by setup.sh, included by git through
+# includeIf "gitdir:..." entries in the global git config.
+folders_dir="${XDG_CONFIG_HOME:-${HOME:-}/.config}/git-bouncer/folders"
 tab=$(printf '\t')
 
 say() { printf 'git-bouncer: %s\n' "$*" >&2; }
@@ -126,10 +129,25 @@ ask_manual_identity() {
     new_email=$answer
 }
 
+# True if config key $1 is set for this repository on purpose: in its local
+# config, or by a folder identity (a file in $folders_dir). A plain global
+# value does not count.
+has_identity() {
+    found=$(git config --show-scope --show-origin --get "$1" 2>/dev/null) || return 1
+    scope=${found%%"$tab"*}
+    rest=${found#*"$tab"}
+    origin=${rest%%"$tab"*}
+    value=${rest#*"$tab"}
+    [ -n "$value" ] || return 1
+    [ "$scope" = local ] && return 0
+    case $origin in
+        "file:$folders_dir/"*) return 0 ;;
+    esac
+    return 1
+}
+
 check_author() {
-    name=$(git config --local user.name 2>/dev/null)
-    email=$(git config --local user.email 2>/dev/null)
-    [ -n "$name" ] && [ -n "$email" ] && return 0
+    has_identity user.name && has_identity user.email && return 0
 
     authors=$(list_authors)
 

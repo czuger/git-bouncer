@@ -9,8 +9,9 @@ stay there. Bonus: it removes that “Co-Authored-By:” trailer you’ve been d
 
 git-bouncer stands at the door of every commit and checks two things:
 
-- **Who you are.** In a new repository, it asks which identity to use instead of
-  quietly picking one for you, so work and personal projects stay separate.
+- **Who you are.** Repositories inside a folder you assigned (say `~/python/rdsdiag`)
+  commit as that folder's identity. Anywhere else, a new repository asks which identity
+  to use instead of quietly picking one for you, so work and personal projects stay separate.
 - **What you bring in.** If your changes contain something that looks like a password,
   a key or a token, it stops the commit and shows you where it is, before the secret
   ever leaves your machine. Secrets in commit messages are removed automatically.
@@ -23,8 +24,10 @@ until it is needed. No server, no account, nothing to run in the background.
 POSIX-shell git hooks that check who is committing and keep secrets out of commits.
 They read one global config: `~/.config/git-bouncer/config` (or `$XDG_CONFIG_HOME/git-bouncer/config`).
 
-- **Author check** (pre-commit): if the repo has no local `user.name`/`user.email`,
-  pick an identity from a menu. It is saved with `git config --local`, then the commit
+- **Folder identities**: every repo below a folder set up in `setup.sh` gets that
+  folder's identity from git itself (no menu, no redo; also with `--no-verify` and in IDEs).
+- **Author check** (pre-commit): if the repo has no local `user.name`/`user.email` and no
+  folder identity, pick an identity from a menu. It is saved with `git config --local`, then the commit
   is stopped (git already chose its author): run it again. Without a terminal (IDE, GUI),
   the hook prints the `git config --local` commands and blocks.
 - **Content check** (pre-commit): blocks the commit if a line *added* in the staged
@@ -61,7 +64,11 @@ git-bouncer: commit blocked, staged changes match censored patterns:
    with `1,3-5`, `a` (all) or empty (none).
 3. Writes the config with those `[authors]` and the default `[censor]` patterns
    (asks before overwriting; on no, the config is kept).
-4. Offers to remove the global `user.name`/`user.email` (default: no) and prints the
+4. Sets folder identities: for each subfolder of a scanned dir that holds repos (or the
+   scanned dir itself if it has none), suggests the `[authors]` identity with the most
+   commits there. Enter accepts, a number picks another, `s` skips; then add other folders
+   by hand. Existing ones are shown first and only replaced if you say so.
+5. Offers to remove the global `user.name`/`user.email` (default: no) and prints the
    restore commands. It is not needed, and where hooks don't run (`--no-verify`, a repo
    with its own `core.hooksPath`) git would silently use it. Don't use
    `user.useConfigOnly` instead: git refuses before pre-commit runs, so no menu.
@@ -70,14 +77,14 @@ git-bouncer: commit blocked, staged changes match censored patterns:
 |---|---|
 | `--scan DIR` | Offer the committers of the repositories under `DIR` |
 | `--patterns FILE` | Start `[censor]` from `FILE` instead of `defaults/censor-patterns` |
-| `--uninstall` | Unset the global `core.hooksPath` (only if it points at git-bouncer). Files are kept |
+| `--uninstall` | Unset the global `core.hooksPath` (only if it points at git-bouncer) and remove the folder identities from the global git config. Files are kept |
 
 Notes:
 - A repo's own `core.hooksPath` (husky, per-repo install) wins over the global one.
 - A global `core.hooksPath` makes git ignore `.git/hooks/`; git-bouncer still runs
   `.git/hooks/pre-commit` and `commit-msg` after its checks if executable. Other hooks
   (e.g. `pre-push`) don't run.
-- The author check runs in every repo without a local identity, even if a global one is set.
+- The author check runs in every repo without a local or folder identity, even if a global one is set.
 
 ### Per-repository
 
@@ -128,3 +135,10 @@ api_key=*
 AWS/GitHub/Slack/OpenAI/Anthropic/Google keys, quoted
 `password = "..."` assignments and Claude co-author trailers. Same syntax as `[censor]`,
 no `[section]` lines.
+
+### Folder identities
+
+Each one is a small file, `~/.config/git-bouncer/folders/<folder>.gitconfig`, holding
+`user.name`/`user.email`, plus an `includeIf "gitdir:<folder>/"` entry in your global git
+config that points at it. Edit the file to change the identity, or re-run `setup.sh`.
+A repo's local `user.name`/`user.email` still wins; a subfolder's identity wins over its parent's.
