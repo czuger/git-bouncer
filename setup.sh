@@ -58,6 +58,8 @@ one identity, through includeIf entries in the global git config.
   -u, --uninstall      unset the global core.hooksPath and remove the folder
                        identities from the global git config (files are kept)
   -h, --help           show this help
+
+To see what is currently set, run status.sh.
 EOF
 }
 

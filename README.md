@@ -81,6 +81,10 @@ git-bouncer: commit blocked, staged changes match censored patterns:
 | `-u`, `--uninstall` | Unset the global `core.hooksPath` (only if it points at git-bouncer) and remove the folder identities from the global git config. Files are kept |
 | `-h`, `--help` | Show the help |
 
+To see what is set, run `./status.sh` (changes nothing): whether the hooks are installed
+and up to date, the config's `[authors]` and number of `[censor]` patterns, the folder
+identities, the global identity and, inside a repo, which identity it commits as and why.
+
 Notes:
 - A repo's own `core.hooksPath` (husky, per-repo install) wins over the global one.
 - A global `core.hooksPath` makes git ignore `.git/hooks/`; git-bouncer still runs
