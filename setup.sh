@@ -38,8 +38,9 @@ new_tmp() {
 
 usage() {
     cat <<EOF
-Usage: setup.sh [--scan DIR]... [--patterns FILE]
-       setup.sh --uninstall
+Usage: setup.sh [-s|--scan DIR]... [-p|--patterns FILE]
+       setup.sh -f|--folders [-s|--scan DIR]...
+       setup.sh -u|--uninstall
 
 Installs the git-bouncer hooks for every repository (git config --global
 core.hooksPath), writes the global config:
@@ -47,37 +48,47 @@ core.hooksPath), writes the global config:
 and sets folder identities: every repository below a folder commits as
 one identity, through includeIf entries in the global git config.
 
-  --scan DIR       look for git repositories under DIR and offer their
-                   committers for [authors] (can be repeated)
-  --patterns FILE  [censor] patterns to start with
-                   (default: $here/defaults/censor-patterns)
-  --uninstall      unset the global core.hooksPath and remove the folder
-                   identities from the global git config (files are kept)
+  -s, --scan DIR       look for git repositories under DIR and offer their
+                       committers for [authors] (can be repeated)
+  -p, --patterns FILE  [censor] patterns to start with
+                       (default: $here/defaults/censor-patterns)
+  -f, --folders        only (re)set the folder identities, using the [authors]
+                       of the existing config; scans (-s, or asks for a
+                       directory) only when there are no [authors] yet
+  -u, --uninstall      unset the global core.hooksPath and remove the folder
+                       identities from the global git config (files are kept)
+  -h, --help           show this help
 EOF
 }
 
 scan_dirs=
 patterns="$here/defaults/censor-patterns"
 uninstall=
+folders_only=
 while [ $# -gt 0 ]; do
     case $1 in
-        --scan)
-            [ $# -ge 2 ] || die "--scan needs a directory"
+        -s|--scan)
+            [ $# -ge 2 ] || die "$1 needs a directory"
             scan_dirs="$scan_dirs$2$nl"
             shift 2
             ;;
         --scan=*) scan_dirs="$scan_dirs${1#--scan=}$nl"; shift ;;
-        --patterns)
-            [ $# -ge 2 ] || die "--patterns needs a file"
+        -s?*) scan_dirs="$scan_dirs${1#-s}$nl"; shift ;;
+        -p|--patterns)
+            [ $# -ge 2 ] || die "$1 needs a file"
             patterns=$2
             shift 2
             ;;
         --patterns=*) patterns=${1#--patterns=}; shift ;;
-        --uninstall) uninstall=1; shift ;;
+        -p?*) patterns=${1#-p}; shift ;;
+        -f|--folders) folders_only=1; shift ;;
+        -u|--uninstall) uninstall=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 1 ;;
     esac
 done
+[ -n "$folders_only" ] && [ -n "$uninstall" ] &&
+    die "--folders and --uninstall cannot be used together"
 
 has_tty() { (: </dev/tty) 2>/dev/null; }
 
@@ -274,6 +285,23 @@ write_config() {
     say "config written to $config (edit it at any time)"
 }
 
+# Add $authors to the [authors] section of the existing config (adding the
+# section at the end if it is missing), leaving the rest untouched.
+add_config_authors() {
+    tmp="$config.tmp.$$"
+    tmpfiles="$tmpfiles $tmp"
+    GB_AUTHORS="$authors" awk '
+        {
+            print
+            line = $0
+            sub(/\r$/, "", line); sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line)
+            if (!done && tolower(line) == "[authors]") { print ENVIRON["GB_AUTHORS"]; done = 1 }
+        }
+        END { if (!done) printf "\n[authors]\n%s\n", ENVIRON["GB_AUTHORS"] }
+    ' "$config" >"$tmp" && mv "$tmp" "$config" || die "could not update $config"
+    say "authors added to $config"
+}
+
 # --- folder identities -----------------------------------------------------
 
 # A folder identity is a small git config file in $folders_dir holding
@@ -424,7 +452,11 @@ choose_folders() {
 
     new_tmp rules
     new_tmp candidates
-    folder_candidates "$ids" >"$candidates"
+    another="Folder (empty to finish): "
+    if [ -s "${commits:-}" ]; then
+        folder_candidates "$ids" >"$candidates"
+        another="Another folder (empty to finish): "
+    fi
     while IFS=$tab read -r folder best mine all <&3; do
         if [ "$best" -gt 0 ]; then
             printf '%s: %s (%d of %d commits)\n' "$(tilde "$folder")" \
@@ -438,7 +470,7 @@ choose_folders() {
     done 3<"$candidates"
 
     while :; do
-        ask "Another folder (empty to finish): " || die "aborted"
+        ask "$another" || die "aborted"
         [ -n "$answer" ] || break
         case $answer in
             '~'|'~/'*) answer=${HOME:-}${answer#'~'} ;;
@@ -519,6 +551,36 @@ if [ -n "$uninstall" ]; then
 fi
 
 has_tty || die "setup.sh asks questions and must be run from a terminal."
+
+# Without --scan, ask for one directory to scan (empty skips).
+ask_scan_dir() {
+    [ -z "$scan_dirs" ] || return 0
+    ask "$1" || die "aborted"
+    case $answer in
+        '~'|'~/'*) answer=${HOME:-}${answer#'~'} ;;
+    esac
+    [ -n "$answer" ] && scan_dirs="$answer$nl"
+}
+
+if [ -n "$folders_only" ]; then
+    # Use the existing [authors]; scan only when there are none yet.
+    if [ -z "$(config_authors)" ]; then
+        say "no [authors] in the config yet; scanning for committers."
+        ask_scan_dir "Directory to scan for committers and folders (empty to skip): "
+        scan_repos
+        choose_authors
+        if [ ! -f "$config" ]; then
+            [ -f "$patterns" ] || die "patterns file not found: $patterns"
+            mkdir -p "$install_dir" || die "cannot create $install_dir"
+            write_config
+        elif [ -n "$authors" ]; then
+            add_config_authors
+        fi
+    fi
+    choose_folders
+    exit 0
+fi
+
 [ -f "$here/.githooks/commit-check.sh" ] || die "cannot find $here/.githooks"
 [ -f "$patterns" ] || die "patterns file not found: $patterns"
 ! grep -q '^[[:space:]]*\[.*\][[:space:]]*$' "$patterns" ||
@@ -526,13 +588,7 @@ has_tty || die "setup.sh asks questions and must be run from a terminal."
 
 install_hooks
 
-if [ -z "$scan_dirs" ]; then
-    ask "Directory to scan for committers and folders (empty to skip): " || die "aborted"
-    case $answer in
-        '~'|'~/'*) answer=${HOME:-}${answer#'~'} ;;
-    esac
-    [ -n "$answer" ] && scan_dirs="$answer$nl"
-fi
+ask_scan_dir "Directory to scan for committers and folders (empty to skip): "
 scan_repos
 
 if [ -f "$config" ] && ! confirm "Overwrite the existing config $config? [y/N] " n; then

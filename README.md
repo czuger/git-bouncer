@@ -75,9 +75,11 @@ git-bouncer: commit blocked, staged changes match censored patterns:
 
 | Option | Effect |
 |---|---|
-| `--scan DIR` | Offer the committers of the repositories under `DIR` |
-| `--patterns FILE` | Start `[censor]` from `FILE` instead of `defaults/censor-patterns` |
-| `--uninstall` | Unset the global `core.hooksPath` (only if it points at git-bouncer) and remove the folder identities from the global git config. Files are kept |
+| `-s DIR`, `--scan DIR` | Offer the committers of the repositories under `DIR` |
+| `-p FILE`, `--patterns FILE` | Start `[censor]` from `FILE` instead of `defaults/censor-patterns` |
+| `-f`, `--folders` | Only set the folder identities: asks folder by folder, using the existing config's `[authors]`, without scanning. Scans (`-s DIR`, or asks) only if there are no `[authors]` yet, and saves the ones you pick |
+| `-u`, `--uninstall` | Unset the global `core.hooksPath` (only if it points at git-bouncer) and remove the folder identities from the global git config. Files are kept |
+| `-h`, `--help` | Show the help |
 
 Notes:
 - A repo's own `core.hooksPath` (husky, per-repo install) wins over the global one.
@@ -140,5 +142,5 @@ no `[section]` lines.
 
 Each one is a small file, `~/.config/git-bouncer/folders/<folder>.gitconfig`, holding
 `user.name`/`user.email`, plus an `includeIf "gitdir:<folder>/"` entry in your global git
-config that points at it. Edit the file to change the identity, or re-run `setup.sh`.
+config that points at it. Edit the file to change the identity, or run `setup.sh -f`.
 A repo's local `user.name`/`user.email` still wins; a subfolder's identity wins over its parent's.
