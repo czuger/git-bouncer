@@ -24,7 +24,7 @@ until it is needed. No server, no account, nothing to run in the background.
 POSIX-shell git hooks that check who is committing and keep secrets out of commits.
 They read one global config: `~/.config/git-bouncer/config` (or `$XDG_CONFIG_HOME/git-bouncer/config`).
 
-- **Folder identities**: every repo below a folder set up in `setup.sh` gets that
+- **Folder identities**: every repo below a folder set up with `folders.sh` gets that
   folder's identity from git itself (no menu, no redo; also with `--no-verify` and in IDEs).
 - **Author check** (pre-commit): if the repo has no local `user.name`/`user.email` and no
   folder identity, pick an identity from a menu. It is saved with `git config --local`, then the commit
@@ -55,31 +55,50 @@ git-bouncer: commit blocked, staged changes match censored patterns:
 ./setup.sh --scan ~/code
 ```
 
-`setup.sh` (interactive):
+`setup.sh` (interactive) never replaces anything you already have, so you can run it
+again at any time:
 1. Copies the hooks to `~/.config/git-bouncer/hooks/` and sets
    `git config --global core.hooksPath` to it (asks before replacing an existing one).
-2. Lists everyone who authored/committed in the git repos under each `--scan` dir
-   (repeatable; asked for if omitted, empty skips), plus your global identity, grouped
-   by email, most commits first. GitHub's `noreply@github.com` is left out. You pick
-   with `1,3-5`, `a` (all) or empty (none).
-3. Writes the config with those `[authors]` and the default `[censor]` patterns
-   (asks before overwriting; on no, the config is kept).
-4. Sets folder identities: for each subfolder of a scanned dir that holds repos (or the
-   scanned dir itself if it has none), suggests the `[authors]` identity with the most
-   commits there. Enter accepts, a number picks another, `s` skips; then add other folders
-   by hand. Existing ones are shown first and only replaced if you say so.
+2. Creates the config if it is missing, then shows the default `[censor]` patterns it
+   lacks and asks before adding them.
+3. Asks to scan for authors (`authors.sh -s`): everyone who authored/committed in the git
+   repos under each `--scan` dir (repeatable; asked for if omitted, empty skips), plus your
+   global identity, grouped by email, most commits first, leaving out the ones already in
+   `[authors]` and GitHub's `noreply@github.com`. You pick with `1,3-5`, `a` (all) or empty (none).
+4. Asks to add folder identities (`folders.sh -m`): asks for a folder and its identity,
+   as `folders.sh -a` does, again and again until you leave the folder empty. Other
+   folders are left as they are.
 5. Offers to remove the global `user.name`/`user.email` (default: no) and prints the
    restore commands. It is not needed, and where hooks don't run (`--no-verify`, a repo
    with its own `core.hooksPath`) git would silently use it. Don't use
    `user.useConfigOnly` instead: git refuses before pre-commit runs, so no menu.
 
-| Option | Effect |
+| `setup.sh` option | Effect |
 |---|---|
-| `-s DIR`, `--scan DIR` | Offer the committers of the repositories under `DIR` |
-| `-p FILE`, `--patterns FILE` | Start `[censor]` from `FILE` instead of `defaults/censor-patterns` |
-| `-f`, `--folders` | Only set the folder identities: asks folder by folder, using the existing config's `[authors]`, without scanning. Scans (`-s DIR`, or asks) only if there are no `[authors]` yet, and saves the ones you pick |
+| `-s DIR`, `--scan DIR` | Scan the repositories under `DIR` for authors |
+| `-p FILE`, `--patterns FILE` | Offer the `[censor]` patterns of `FILE` instead of `defaults/censor-patterns` |
 | `-u`, `--uninstall` | Unset the global `core.hooksPath` (only if it points at git-bouncer) and remove the folder identities from the global git config. Files are kept |
 | `-h`, `--help` | Show the help |
+
+### Managing authors and folders
+
+Authors, censor patterns and folder identities are only ever added; to remove one,
+delete it explicitly.
+
+| `authors.sh` | Effect |
+|---|---|
+| `-l`, `--list` | List the `[authors]`, with the folders that commit as each one |
+| `-a`, `--add ["Name <email>"]` | Add an author (asked for if omitted); an existing email is not added twice |
+| `-d`, `--delete [N\|EMAIL]...` | Delete authors by number (`1,3-5`) or email (asked for if omitted). Folder identities using them are kept, with a hint to delete them |
+| `-s`, `--scan [DIR]...` | Offer the committers of the repos under each `DIR` that are not listed yet |
+| `-e`, `--edit` | Open the config in `$VISUAL` / `$EDITOR` (default `vi`) |
+
+| `folders.sh` | Effect |
+|---|---|
+| `-l`, `--list` | List the folder identities, numbered |
+| `-a`, `--add [DIR]` | Set one folder's identity, from `[authors]` or a new one (`n`, also added to `[authors]`) |
+| `-m`, `--add-multiple [DIR]...` | Run `-a` on each `DIR`, then on folders asked one after another until an empty reply (as in `setup.sh`) |
+| `-d`, `--delete [N\|DIR]...` | Delete folder identities by number (`1,3-5`) or folder (asked for if omitted) |
 
 To see what is set, run `./status.sh` (changes nothing): whether the hooks are installed
 and up to date, the config's `[authors]` and number of `[censor]` patterns, the folder
@@ -146,5 +165,5 @@ no `[section]` lines.
 
 Each one is a small file, `~/.config/git-bouncer/folders/<folder>.gitconfig`, holding
 `user.name`/`user.email`, plus an `includeIf "gitdir:<folder>/"` entry in your global git
-config that points at it. Edit the file to change the identity, or run `setup.sh -f`.
+config that points at it. Change it with `folders.sh -a <folder>`, or edit the file.
 A repo's local `user.name`/`user.email` still wins; a subfolder's identity wins over its parent's.

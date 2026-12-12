@@ -1,5 +1,5 @@
-# Default [censor] patterns copied into the config by setup.sh.
-# Edit this file to change what new installs start with.
+# Default [censor] patterns, offered by setup.sh: the ones missing from the
+# config are shown and added if you agree. Existing patterns are never removed.
 # Same syntax as the [censor] section: globs, or POSIX ERE between slashes.
 # Matching is case-insensitive.
 

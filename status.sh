@@ -5,16 +5,8 @@
 #
 # Usage: status.sh [-h|--help]
 
-set -u
-LC_ALL=C
-export LC_ALL
-
 here=$(cd "$(dirname "$0")" && pwd -P) || exit 1
-install_dir="${XDG_CONFIG_HOME:-${HOME:-}/.config}/git-bouncer"
-hooks_dir="$install_dir/hooks"
-config="$install_dir/config"
-folders_dir="$install_dir/folders"
-tab=$(printf '\t')
+. "$here/lib.sh"
 
 case ${1:-} in
     '') ;;
@@ -25,60 +17,10 @@ case ${1:-} in
     *) printf 'Usage: status.sh [-h|--help]\n' >&2; exit 1 ;;
 esac
 
-# --- helpers (same as in setup.sh) -------------------------------------------
-
-# Print "key<TAB>file" for each global includeIf entry pointing into $folders_dir.
-list_folder_rules() {
-    git config --global --name-only --get-regexp '^includeif\..*\.path$' 2>/dev/null |
-        while IFS= read -r key; do
-            git config --global --get-all "$key" 2>/dev/null | while IFS= read -r file; do
-                case $file in
-                    "$folders_dir/"*) printf '%s\t%s\n' "$key" "$file" ;;
-                esac
-            done
-        done
-}
-
-# Show a path with $HOME written as ~.
-tilde() {
-    case $1 in
-        "${HOME:-/nonexistent}"/*) printf '~%s' "${1#"$HOME"}" ;;
-        *) printf '%s' "$1" ;;
-    esac
-}
-
-# Print "name<TAB>email" for each valid [authors] entry of the config.
-config_authors() {
-    [ -f "$config" ] || return 0
-    awk '
-        { sub(/\r$/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
-        $0 == "" || /^#/ { next }
-        /^\[.*\]$/ { cur = tolower(substr($0, 2, length($0) - 2)); next }
-        cur == "authors" && match($0, /<[^<>]*@[^<>]*>$/) && RSTART > 1 {
-            name = substr($0, 1, RSTART - 1)
-            sub(/[ \t]+$/, "", name)
-            if (name != "") print name "\t" substr($0, RSTART + 1, RLENGTH - 2)
-        }
-    ' "$config"
-}
+# --- helpers ---------------------------------------------------------------
 
 # Count the [censor] entries of the config.
-count_censor() {
-    awk '
-        { sub(/\r$/, ""); sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
-        $0 == "" || /^#/ { next }
-        /^\[.*\]$/ { cur = tolower(substr($0, 2, length($0) - 2)); next }
-        cur == "censor" { n++ }
-        END { print n + 0 }
-    ' "$config"
-}
-
-# Print the folder of an includeIf key such as includeif.gitdir:/a/b/.path.
-rule_folder() {
-    folder=${1#*.gitdir:}
-    folder=${folder%.path}
-    printf '%s' "${folder%/}"
-}
+count_censor() { read_section censor | wc -l | tr -d ' '; }
 
 # --- hooks -----------------------------------------------------------------
 
