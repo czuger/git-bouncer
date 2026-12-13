@@ -11,6 +11,9 @@ John Doe <john@company.com>
 *password*
 api_key=*
 /token[[:space:]]*[:=][[:space:]]*[^[:space:]]+/
+
+[options]
+content-check = on
 ```
 
 - `[authors]`: one `Name <email>` per line; malformed lines are ignored with a warning.
@@ -22,6 +25,10 @@ api_key=*
   - **Regex**: `/.../`, POSIX ERE (as in `grep -E`).
   - Patterns matching empty text (e.g. `*`) are ignored with a warning; an invalid
     regex blocks the commit.
+- `[options]`: `key = value` lines.
+  - `content-check = on` (or `yes`, `true`, `1`): the pre-commit hook blocks commits whose
+    staged changes match `[censor]`. Off when missing, as in new configs. Set it with
+    `setup.sh -c` / `-C`. Commit messages are censored either way.
 
 [`defaults/censor-patterns`](../defaults/censor-patterns) seeds new configs: private keys,
 AWS/GitHub/Slack/OpenAI/Anthropic/Google keys, quoted

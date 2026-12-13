@@ -9,12 +9,14 @@ git clone https://github.com/czuger/git-bouncer.git && cd git-bouncer
 ./setup.sh                      # install the hooks globally, create the config, add authors and folders (safe to rerun)
 ./setup.sh -s ~/code            # same, scanning the repos under ~/code for authors (repeatable)
 ./setup.sh -p FILE              # offer the censor patterns of FILE instead of the defaults
+./setup.sh -c                   # also block commits whose staged changes contain a secret (-C: stop)
 ./setup.sh -u                   # uninstall (config files are kept)
 ```
 
 ## 2. Use
 
-Just commit: a repo without an identity asks who you are, a commit with a secret is blocked.
+Just commit: a repo without an identity asks who you are, secrets and Claude co-author trailers
+are removed from commit messages, and, with `setup.sh -c`, a commit with a secret is blocked.
 
 ```sh
 git commit --no-verify          # bypass the checks once

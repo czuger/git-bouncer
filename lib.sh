@@ -116,7 +116,10 @@ ensure_config() {
         printf '[authors]\n'
         printf '# Offered as a menu when no local user.name / user.email is set.\n\n'
         printf '[censor]\n'
-        printf '# Globs, or POSIX ERE between slashes. Case-insensitive.\n'
+        printf '# Globs, or POSIX ERE between slashes. Case-insensitive.\n\n'
+        printf '[options]\n'
+        printf '# content-check = on blocks commits whose staged changes match [censor]\n'
+        printf '# (off by default; commit messages are always censored).\n'
     } >"$config" || die "could not write $config"
     say "config created: $config"
 }
@@ -130,6 +133,55 @@ read_section() {
         /^\[.*\]$/ { cur = tolower(substr($0, 2, length($0) - 2)); next }
         cur == want { print }
     ' "$config"
+}
+
+# Print the value of [options] entry $1 (key = value), lowercased; empty if unset.
+get_option() {
+    read_section options | awk -v want="$1" '
+        i = index($0, "=") {
+            k = substr($0, 1, i - 1); v = substr($0, i + 1)
+            gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", v)
+            if (tolower(k) == want) r = tolower(v)
+        }
+        END { print r }
+    '
+}
+
+# True if [options] entry $1 is on (on, yes, true or 1).
+option_on() {
+    case $(get_option "$1") in on|yes|true|1) return 0 ;; esac
+    return 1
+}
+
+# Set [options] entry $1 to $2, replacing its current value (the section is
+# created if it is missing).
+set_option() {
+    ensure_config
+    tmp="$config.tmp.$$"
+    tmpfiles="$tmpfiles $tmp"
+    new_tmp found
+    awk -v want="$1" -v val="$2" -v foundf="$found" '
+        {
+            t = $0
+            sub(/\r$/, "", t); sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
+            if (t ~ /^\[.*\]$/) cur = tolower(substr(t, 2, length(t) - 2))
+            else if (cur == "options" && t !~ /^#/ && (i = index(t, "="))) {
+                k = substr(t, 1, i - 1)
+                gsub(/[ \t]/, "", k)
+                if (tolower(k) == want) {
+                    if (!done) print want " = " val
+                    done = 1
+                    next
+                }
+            }
+            print
+        }
+        END { if (done) print "y" > foundf }
+    ' "$config" >"$tmp" && mv "$tmp" "$config" || die "could not update $config"
+    [ -s "$found" ] && return 0
+    new_tmp entry
+    printf '%s = %s\n' "$1" "$2" >"$entry"
+    add_to_section options "$entry" >/dev/null
 }
 
 # Print "name<TAB>email" for each valid [authors] entry of the config.

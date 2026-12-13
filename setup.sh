@@ -12,7 +12,7 @@ here=$(cd "$(dirname "$0")" && pwd -P) || exit 1
 
 usage() {
     cat <<EOF
-Usage: setup.sh [-s|--scan DIR]... [-p|--patterns FILE]
+Usage: setup.sh [-s|--scan DIR]... [-p|--patterns FILE] [-c|-C]
        setup.sh -u|--uninstall
 
 Installs the git-bouncer hooks for every repository (git config --global
@@ -27,6 +27,10 @@ ever added, never replaced.
                        (can be repeated; asked for if not given)
   -p, --patterns FILE  [censor] patterns to add
                        (default: $here/defaults/censor-patterns)
+  -c, --content-check  block commits whose staged changes match [censor]
+  -C, --no-content-check
+                       stop blocking them (the default for a new config;
+                       commit messages are always censored)
   -u, --uninstall      unset the global core.hooksPath and remove the folder
                        identities from the global git config (files are kept)
   -h, --help           show this help
@@ -38,6 +42,7 @@ EOF
 
 patterns="$here/defaults/censor-patterns"
 uninstall=
+content_check=
 while [ $# -gt 0 ]; do
     case $1 in
         -s|--scan)
@@ -55,6 +60,8 @@ while [ $# -gt 0 ]; do
         --patterns=*) patterns=${1#--patterns=}; shift ;;
         -p?*) patterns=${1#-p}; shift ;;
         -f|--folders) die "$1 is now: folders.sh -m (see folders.sh --help)" ;;
+        -c|--content-check) content_check=on; shift ;;
+        -C|--no-content-check) content_check=off; shift ;;
         -u|--uninstall) uninstall=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 1 ;;
@@ -119,6 +126,18 @@ merge_censor() {
     fi
 }
 
+# --- content check ---------------------------------------------------------
+
+# Set the content check if -c / -C was given, and say whether it is on.
+apply_content_check() {
+    [ -n "$content_check" ] && set_option content-check "$content_check"
+    if option_on content-check; then
+        say "content check on: commits whose staged changes match [censor] are blocked (setup.sh -C to stop)."
+    else
+        say "content check off: staged changes are not scanned (setup.sh -c to enable)."
+    fi
+}
+
 # --- global identity -------------------------------------------------------
 
 # The author check asks for an identity in each repository, so a global
@@ -168,6 +187,7 @@ need_tty setup.sh
 install_hooks
 ensure_config
 merge_censor
+apply_content_check
 
 # Pass the --scan directories down to authors.sh.
 new_tmp GB_COMMITS

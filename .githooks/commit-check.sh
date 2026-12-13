@@ -202,6 +202,19 @@ check_author() {
 
 # --- pre-commit: staged content -------------------------------------------
 
+# True if the [options] entry "content-check" is on (on, yes, true or 1).
+# Off by default: without it, staged changes are not scanned.
+content_check_on() {
+    read_section options | awk '
+        i = index($0, "=") {
+            k = substr($0, 1, i - 1); v = substr($0, i + 1)
+            gsub(/[ \t]/, "", k); gsub(/[ \t]/, "", v)
+            if (tolower(k) == "content-check") r = tolower(v)
+        }
+        END { exit !(r == "on" || r == "yes" || r == "true" || r == "1") }
+    '
+}
+
 scan_staged() {
     new_tmp pfile
     read_section censor >"$pfile"
@@ -308,7 +321,7 @@ run_repo_hook() {
 case $hook in
     pre-commit)
         check_author
-        scan_staged
+        content_check_on && scan_staged
         run_repo_hook
         ;;
     commit-msg)

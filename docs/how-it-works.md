@@ -10,9 +10,10 @@ git-bouncer stands at the door of every commit and checks two things:
 - **Who you are.** Repositories inside a folder you assigned (say `~/python/rdsdiag`)
   commit as that folder's identity. Anywhere else, a new repository asks which identity
   to use instead of quietly picking one for you, so work and personal projects stay separate.
-- **What you bring in.** If your changes contain something that looks like a password,
-  a key or a token, it stops the commit and shows you where it is, before the secret
-  ever leaves your machine. Secrets in commit messages are removed automatically.
+- **What you bring in.** Secrets in commit messages are removed automatically. If you
+  turn the content check on (`setup.sh -c`), changes that contain something that looks
+  like a password, a key or a token also stop the commit, which shows you where it is,
+  before the secret ever leaves your machine.
 
 You install it once, it works in all your repositories, and it stays out of the way
 until it is needed. No server, no account, nothing to run in the background.
@@ -28,7 +29,7 @@ They read one global config: `~/.config/git-bouncer/config` (or `$XDG_CONFIG_HOM
   folder identity, pick an identity from a menu. It is saved with `git config --local`, then the commit
   is stopped (git already chose its author): run it again. Without a terminal (IDE, GUI),
   the hook prints the `git config --local` commands and blocks.
-- **Content check** (pre-commit): blocks the commit if a line *added* in the staged
+- **Content check** (pre-commit, off by default, `setup.sh -c` to enable): blocks the commit if a line *added* in the staged
   diff matches a censored pattern. Reports file, line and pattern, never the matched
   text. Files are never modified. Bypass with `git commit --no-verify`.
 - **Message censoring** (commit-msg): removes every match from the message.

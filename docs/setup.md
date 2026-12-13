@@ -7,7 +7,8 @@ again at any time:
 1. Copies the hooks to `~/.config/git-bouncer/hooks/` and sets
    `git config --global core.hooksPath` to it (asks before replacing an existing one).
 2. Creates the config if it is missing, then shows the default `[censor]` patterns it
-   lacks and asks before adding them.
+   lacks and asks before adding them. Sets the content check if `-c` or `-C` is given,
+   and says whether it is on (off unless enabled).
 3. Asks to scan for authors (`authors.sh -s`): everyone who authored/committed in the git
    repos under each `--scan` dir (repeatable; asked for if omitted, empty skips), plus your
    global identity, grouped by email, most commits first, leaving out the ones already in
@@ -24,6 +25,8 @@ again at any time:
 |---|---|
 | `-s DIR`, `--scan DIR` | Scan the repositories under `DIR` for authors |
 | `-p FILE`, `--patterns FILE` | Offer the `[censor]` patterns of `FILE` instead of `defaults/censor-patterns` |
+| `-c`, `--content-check` | Block commits whose staged changes match `[censor]` (`content-check = on`) |
+| `-C`, `--no-content-check` | Stop blocking them (`content-check = off`, the default) |
 | `-u`, `--uninstall` | Unset the global `core.hooksPath` (only if it points at git-bouncer) and remove the folder identities from the global git config. Files are kept |
 | `-h`, `--help` | Show the help |
 
@@ -50,5 +53,5 @@ delete it explicitly.
 ## `status.sh`
 
 `./status.sh` changes nothing. It shows whether the hooks are installed and up to date,
-the config's `[authors]` and number of `[censor]` patterns, the folder identities, the
+the config's `[authors]`, number of `[censor]` patterns and whether the content check is on, the folder identities, the
 global identity and, inside a repo, which identity it commits as and why.
