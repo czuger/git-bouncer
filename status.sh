@@ -62,7 +62,7 @@ else
     if option_on content-check; then
         printf '  content check: on (staged changes matching [censor] block the commit)\n'
     else
-        printf '  content check: off (setup.sh -c to enable)\n'
+        printf '  content check: off (censor.sh on to enable)\n'
     fi
 fi
 

@@ -1,5 +1,5 @@
-# git-bouncer shared helpers, sourced by setup.sh, authors.sh, folders.sh and
-# status.sh (each sets $here to its own directory before sourcing this file).
+# git-bouncer shared helpers, sourced by setup.sh, authors.sh, folders.sh,
+# censor.sh and status.sh (each sets $here to its own directory before sourcing this file).
 #
 # Data is only ever added: adding an author, a censor pattern or a folder
 # identity never removes another one. Removal happens only through an

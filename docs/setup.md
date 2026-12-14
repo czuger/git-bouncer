@@ -50,6 +50,14 @@ delete it explicitly.
 | `-m`, `--add-multiple [DIR]...` | Run `-a` on each `DIR`, then on folders asked one after another until an empty reply (as in `setup.sh`) |
 | `-d`, `--delete [N\|DIR]...` | Delete folder identities by number (`1,3-5`) or folder (asked for if omitted) |
 
+## `censor.sh`
+
+| Command | Effect |
+|---|---|
+| `./censor.sh` or `./censor.sh status` | Show whether the content check is on and how many `[censor]` patterns there are |
+| `./censor.sh on` | Block commits whose staged changes match `[censor]` (same as `setup.sh -c`) |
+| `./censor.sh off` | Stop scanning staged changes (same as `setup.sh -C`); commit messages are still censored |
+
 ## `status.sh`
 
 `./status.sh` changes nothing. It shows whether the hooks are installed and up to date,

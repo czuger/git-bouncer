@@ -28,6 +28,14 @@ git commit --no-verify          # bypass the checks once
 ./status.sh                     # show what is installed and who the current repo commits as
 ```
 
+### Censor
+
+```sh
+./censor.sh                     # show whether staged changes are checked for secrets
+./censor.sh on                  # block commits whose staged changes contain a secret
+./censor.sh off                 # stop checking staged changes (commit messages are still censored)
+```
+
 ### Authors
 
 ```sh

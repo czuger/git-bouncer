@@ -28,7 +28,7 @@ content-check = on
 - `[options]`: `key = value` lines.
   - `content-check = on` (or `yes`, `true`, `1`): the pre-commit hook blocks commits whose
     staged changes match `[censor]`. Off when missing, as in new configs. Set it with
-    `setup.sh -c` / `-C`. Commit messages are censored either way.
+    `censor.sh on` / `off` (or `setup.sh -c` / `-C`). Commit messages are censored either way.
 
 [`defaults/censor-patterns`](../defaults/censor-patterns) seeds new configs: private keys,
 AWS/GitHub/Slack/OpenAI/Anthropic/Google keys, quoted

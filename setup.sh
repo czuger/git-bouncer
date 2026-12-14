@@ -35,8 +35,8 @@ ever added, never replaced.
                        identities from the global git config (files are kept)
   -h, --help           show this help
 
-Manage authors with authors.sh and folders with folders.sh; run status.sh
-to see what is set.
+Manage authors with authors.sh, folders with folders.sh and the content
+check with censor.sh; run status.sh to see what is set.
 EOF
 }
 
